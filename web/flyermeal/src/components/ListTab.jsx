@@ -14,7 +14,7 @@ import { Photo } from './RecipesTab'
 const MORE = 6 // suggestions per section, and how many more each tap adds
 const EXAMPLES = ['chicken thighs', 'rice', 'broccoli', 'eggs', 'toilet paper']
 
-export default function ListTab({ postal, setPostal, dealState, deals, filters, openFilters, lines, meals, pounds, mealName, openMeal, removeMeal, add, update, remove, clear }) {
+export default function ListTab({ postal, setPostal, dealState, updated, deals, filters, openFilters, lines, meals, pounds, mealName, openMeal, removeMeal, add, update, remove, clear }) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(null) // list line whose other deals are showing
   const [flyers, setFlyers] = useState(false)
@@ -47,6 +47,7 @@ export default function ListTab({ postal, setPostal, dealState, deals, filters, 
         <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">We don't have flyers for {fsa(postal)} yet. You can still build a list and find recipes.</p>
       )}
       {dealState === 'error' && <p className="rounded-2xl bg-rose-50 p-3 text-sm text-rose-900">Couldn't load this week's flyers. Check your connection and reload.</p>}
+      {dealState === 'ready' && updated && <p className="-mb-3 text-xs text-stone-400">Flyers updated {fetchedLabel(updated)}</p>}
 
       <form onSubmit={submit} className="relative">
         <label htmlFor="add" className="sr-only">
@@ -409,4 +410,11 @@ function PostalCard({ onSave }) {
       </div>
     </form>
   )
+}
+
+/** "Thu, Dec 3, 2 a.m." in the phone's own time zone. */
+function fetchedLabel(iso) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  return d.toLocaleString('en-CA', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric' })
 }
