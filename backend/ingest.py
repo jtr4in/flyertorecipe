@@ -5,6 +5,7 @@
     python ingest.py --dry-run out.json      # fetch, normalize, write JSON, skip Firestore
     python ingest.py --from-file raw.json    # skip Apify, load raw actor rows from a file
     python ingest.py --reuse-last-run        # re-process the last Apify run (free)
+    python ingest.py --no-paid-fallback      # Flipp only; keep last week's deals if it fails
 
 Flyers are the same across neighbouring postal areas, so one fetch can serve several.
 List extra FSAs after a colon:  POSTAL_CODES="K1E 0A1:K1C,K1W,K4A"  (all of Orleans, one fetch)
@@ -189,6 +190,8 @@ def main() -> None:
     p.add_argument("--from-file", metavar="RAW_JSON")
     p.add_argument("--reuse-last-run", action="store_true",
                    help="re-process the last Apify run instead of paying for a new one")
+    p.add_argument("--no-paid-fallback", action="store_true",
+                   help="never call the paid search actor; if Flipp's feed fails, leave the stored deals as they are")
     a = p.parse_args()
 
     raw = os.environ.get("POSTAL_CODES", "")
@@ -215,6 +218,9 @@ def main() -> None:
                 print(f"{code}: Flipp flyer feed failed ({e})")
                 rows = []
             notice(f"{code}: {len(flyers)} flyers, {len(rows)} items", sample_keys(flyers))
+            if len(rows) < MIN_FLYER_ROWS and a.no_paid_fallback:
+                print(f"{code}: only {len(rows)} flyer items; keeping the stored deals (no paid fallback today)")
+                continue
             if len(rows) < MIN_FLYER_ROWS:
                 print(f"{code}: only {len(rows)} flyer items, falling back to the search actor")
                 rows, source = fetch_raw(code), "search"

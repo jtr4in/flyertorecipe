@@ -1,10 +1,13 @@
-# Weekly flyer refresh. Most Canadian flyers rotate Thursday; this runs Thursday 10:00 UTC.
+# Flyer refresh, every morning. Most Ontario flyers rotate Thursday, but some stores switch on other
+# days, and GitHub can start a scheduled run hours late, so a daily run keeps the app current.
+# Reading Flipp is free; only the Thursday run may fall back to the paid Apify actor if Flipp's
+# feed fails. Times avoid the top of the hour, when GitHub's scheduler is busiest.
 # Repo secrets needed: APIFY_TOKEN, FIREBASE_SERVICE_ACCOUNT (the JSON key's full contents).
 # Repo variable: POSTAL_CODES, e.g. "K1E 0A1:K1C,K1W,K4A" (one fetch shared by all of Orleans).
 name: Ingest flyer deals
 on:
   schedule:
-    - cron: "0 10 * * 4"
+    - cron: "23 9 * * *"   # about 4:23 a.m. Eastern (5:23 in summer)
   workflow_dispatch:
     inputs:
       reuse_last_run:
@@ -30,6 +33,10 @@ jobs:
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
           POSTAL_CODES: ${{ vars.POSTAL_CODES || secrets.POSTAL_CODES }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        # Scheduled runs other than Thursday's never pay for a fetch.
         run: |
+          PAID=""
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(TZ=America/Toronto date +%u)" != 4 ]; then PAID=--no-paid-fallback; fi
           echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
-          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" python ingest.py ${{ inputs.reuse_last_run && '--reuse-last-run' || '' }}
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json" python ingest.py ${{ inputs.reuse_last_run && '--reuse-last-run' || '' }} $PAID
+        shell: bash

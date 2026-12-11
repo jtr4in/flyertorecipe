@@ -50,20 +50,33 @@ export default function App() {
   useEffect(() => write('fm.postal', postal), [postal])
   useEffect(() => write('fm.filters', filters), [filters])
 
+  // Flyers are re-fetched every morning by a GitHub Action. The app checks for a newer copy when
+  // it opens and again whenever it comes back to the screen (a home-screen app can stay open for
+  // days), which costs one small read when nothing changed.
+  const [updated, setUpdated] = useState(null) // when this region's flyers were last fetched
   useEffect(() => {
     if (!fsa(postal)) return
     let live = true
-    setDealState('loading')
-    loadDeals(postal)
-      .then(({ deals: all, region }) => {
-        if (!live) return
-        const now = activeDeals(all)
-        setDeals(now)
-        setDealState(region && now.length ? 'ready' : 'none')
-      })
-      .catch(() => live && setDealState('error'))
+    let checked = 0
+    const load = (quiet) => {
+      checked = Date.now()
+      if (!quiet) setDealState('loading')
+      loadDeals(postal)
+        .then(({ deals: all, region }) => {
+          if (!live) return
+          const now = activeDeals(all)
+          setDeals(now)
+          setUpdated(region?.ingestedAt || null)
+          setDealState(region && now.length ? 'ready' : 'none')
+        })
+        .catch(() => live && !quiet && setDealState('error'))
+    }
+    load(false)
+    const wake = () => document.visibilityState === 'visible' && Date.now() - checked > 30 * 60e3 && load(true)
+    document.addEventListener('visibilitychange', wake)
     return () => {
       live = false
+      document.removeEventListener('visibilitychange', wake)
     }
   }, [postal])
 
@@ -212,6 +225,7 @@ export default function App() {
             postal={postal}
             setPostal={setPostal}
             dealState={dealState}
+            updated={updated}
             deals={deals}
             filters={filters}
             openFilters={() => setFiltering(true)}

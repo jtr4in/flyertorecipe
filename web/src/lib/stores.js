@@ -57,27 +57,42 @@ const FLYER_PAGES = {
  * This ad in Flipp, where most cashiers check price matches. Flyer items carry Flipp's own item id
  * ("f123" → item 123), which opens that one ad; otherwise the whole flyer, by Flipp's flyer id.
  * Flipp needs to know where you are: without a postal code (or a real city in the path) it guesses
- * Toronto, and a regional flyer like FreshCo's shows as expired. On Android these open the Flipp
- * app when it's installed; elsewhere flipp.com, which shows the same ad.
+ * Toronto, and a regional flyer like FreshCo's shows as expired.
+ *
+ * Cashiers want the ad in the Flipp app, not its website, so on a phone this is the same kind of
+ * link Flipp's own "Share" button makes: an AppsFlyer OneLink on click.flipp.com. The Flipp app
+ * claims that domain (Android App Links / iOS universal links), so the phone hands the tap straight
+ * to the app, which opens the flyer zoomed to the ad. (A bare com.wishabi.flipp:// intent, tried
+ * first, still landed on the website.) Without the app, the link falls through to flipp.com.
  */
 export function flippUrl(deal, postal, ua = typeof navigator === 'undefined' ? '' : navigator.userAgent) {
   const code = (postal || '').replace(/\s+/g, '').toUpperCase()
   const where = /^[A-Z]\d[A-Z]\d[A-Z]\d$/.test(code) ? `?postal_code=${code}` : ''
   const item = /^f(\d+)$/.exec(deal?.dealId || '')
   const web = item ? `https://flipp.com/en-ca/item/${item[1]}${where}` : deal?.flyerId ? `https://flipp.com/en-ca/weekly_ad/${deal.flyerId}${where}` : null
-  // Cashiers want the ad in the Flipp app, not its website. On Android, open the app on that ad the
-  // way Flipp's own share links do (its com.wishabi.flipp:// scheme with a flipp.com/action
-  // deep_link_value); without the app installed, Chrome falls back to the web page.
-  if (web && item && deal.flyerId && /Android/i.test(ua)) {
-    const action = new URLSearchParams({ type: 'flyer_view', flyer_id: deal.flyerId, command: 'zoom', flyer_item_id: item[1] })
+  if (web && deal.flyerId && /Android|iPhone|iPad|iPod/i.test(ua)) {
+    const action = new URLSearchParams({ type: 'flyer_view', flyer_id: deal.flyerId })
     if (where) action.set('postal_code', code)
-    const app = new URLSearchParams({ af_deeplink: 'true', deep_link_value: `https://flipp.com/action?${action}` })
-    return `intent://?${app}#Intent;scheme=com.wishabi.flipp;package=com.wishabi.flipp;S.browser_fallback_url=${encodeURIComponent(web)};end`
+    if (item) {
+      action.set('command', 'zoom')
+      action.set('flyer_item_id', item[1])
+    }
+    const link = new URLSearchParams({
+      pid: 'af_app_invites',
+      af_channel: 'flipp_app_share',
+      af_dp: 'com.wishabi.flipp://',
+      deep_link_value: `https://flipp.com/action?${action}`,
+      af_android_url: web,
+      af_ios_url: web,
+      af_web_dp: web,
+    })
+    return `${FLIPP_ONELINK}?${link}`
   }
   return web
 }
+const FLIPP_ONELINK = 'https://click.flipp.com/h8pE'
 
-/** Link attributes for a Flipp link: an app link opens in place, a web page in a new tab. */
+/** Link attributes for a Flipp link: a web page or app link opens in a new tab. */
 export const flippTarget = (url, name = '_blank') => (url?.startsWith('intent:') ? undefined : name)
 
 export function flyerUrl(merchant) {

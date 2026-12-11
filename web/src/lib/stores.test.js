@@ -12,14 +12,18 @@ describe('flippUrl', () => {
     expect(flippUrl({ dealId: 'f12' }, 'Ottawa')).toBe('https://flipp.com/en-ca/item/12')
     expect(flippUrl({ dealId: 'x' })).toBe(null)
   })
-  it('opens the ad in the Flipp app on Android, like Flipp share links', () => {
-    const url = flippUrl({ dealId: 'f1052918822', flyerId: 8222010 }, 'K4A 4S2', 'Mozilla/5.0 (Linux; Android 14; Pixel 8)')
-    expect(url.startsWith('intent://?')).toBe(true)
-    expect(url).toContain('#Intent;scheme=com.wishabi.flipp;package=com.wishabi.flipp;')
-    const link = new URLSearchParams(url.slice('intent://?'.length, url.indexOf('#'))).get('deep_link_value')
-    const action = new URL(link)
-    expect(action.origin + action.pathname).toBe('https://flipp.com/action')
-    expect(Object.fromEntries(action.searchParams)).toEqual({ type: 'flyer_view', flyer_id: '8222010', command: 'zoom', flyer_item_id: '1052918822', postal_code: 'K4A4S2' })
-    expect(decodeURIComponent(url.split('S.browser_fallback_url=')[1].replace(';end', ''))).toBe('https://flipp.com/en-ca/item/1052918822?postal_code=K4A4S2')
+  it('opens the ad in the Flipp app on a phone, through the same link Flipp share links use', () => {
+    for (const ua of ['Mozilla/5.0 (Linux; Android 14; Pixel 8)', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)']) {
+      const url = new URL(flippUrl({ dealId: 'f1052918822', flyerId: 8222010 }, 'K4A 4S2', ua))
+      expect(url.origin + url.pathname).toBe('https://click.flipp.com/h8pE')
+      expect(url.searchParams.get('af_dp')).toBe('com.wishabi.flipp://')
+      const action = new URL(url.searchParams.get('deep_link_value'))
+      expect(action.origin + action.pathname).toBe('https://flipp.com/action')
+      expect(Object.fromEntries(action.searchParams)).toEqual({ type: 'flyer_view', flyer_id: '8222010', postal_code: 'K4A4S2', command: 'zoom', flyer_item_id: '1052918822' })
+      expect(url.searchParams.get('af_android_url')).toBe('https://flipp.com/en-ca/item/1052918822?postal_code=K4A4S2')
+    }
+  })
+  it('keeps the plain web page on a computer', () => {
+    expect(flippUrl({ dealId: 'f1', flyerId: 2 }, 'K4A4S2', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('https://flipp.com/en-ca/item/1?postal_code=K4A4S2')
   })
 })
